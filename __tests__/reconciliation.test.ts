@@ -218,4 +218,136 @@ describe('Freely B2B Reconciliation & Cash Application Engine', () => {
       /Claim allocation sum .* does not match settlement amount/
     );
   });
+
+  test('Partial payment allocation with multi-invoice remainder handling and subsequent settlement', async () => {
+    // Stage 1: Partial allocation across multi-invoices where INV-001 ($2,000) is paid in full,
+    // and INV-002 ($1,500) receives the remaining $750 of a $2,750 payment.
+    const partialSettlement: PaymentSettlement = {
+      paymentId: 'pay_partial_split_001',
+      customerId: 'cust_dallas_bistro_44',
+      amountCents: 275000, // $2,750.00
+      settlementRail: 'ACH',
+      paymentReference: 'ACH-TRACE-PARTIAL-01',
+      idempotencyKey: 'idemp_partial_split_001',
+      claims: [
+        { invoiceNumber: 'INV-2026-001', amountAllocatedCents: 200000 }, // Full allocation ($2,000.00)
+        { invoiceNumber: 'INV-2026-002', amountAllocatedCents: 75000 }   // Remainder allocation ($750.00)
+      ]
+    };
+
+    const result1 = await engine.reconcileSettlement(partialSettlement);
+
+    // Verify reconciliation result metadata
+    expect(result1.status).toBe('PROCESSED_FULL');
+    expect(result1.totalSettledCents).toBe(275000);
+    expect(result1.totalDisputedCents).toBe(0);
+    expect(result1.affectedInvoices).toHaveLength(2);
+
+    expect(result1.affectedInvoices[0]).toEqual({
+      invoiceNumber: 'INV-2026-001',
+      previousBalanceCents: 200000,
+      newBalanceCents: 0,
+      status: 'PAID'
+    });
+
+    expect(result1.affectedInvoices[1]).toEqual({
+      invoiceNumber: 'INV-2026-002',
+      previousBalanceCents: 150000,
+      newBalanceCents: 75000,
+      status: 'PARTIALLY_PAID'
+    });
+
+    // Verify invoice store balances and statuses
+    const inv1 = erpStore.getInvoice('INV-2026-001')!;
+    const inv2 = erpStore.getInvoice('INV-2026-002')!;
+    const inv3 = erpStore.getInvoice('INV-2026-003')!;
+
+    expect(inv1.balanceCents).toBe(0);
+    expect(inv1.status).toBe('PAID');
+
+    expect(inv2.balanceCents).toBe(75000);
+    expect(inv2.status).toBe('PARTIALLY_PAID');
+
+    // Untouched invoice remains OPEN with full original balance ($5,000)
+    expect(inv3.balanceCents).toBe(500000);
+    expect(inv3.status).toBe('OPEN');
+
+    // Verify ledger balance invariants:
+    // Initial AR was $8,500 (850,000c). Reduced by $2,750 (275,000c) -> $5,750 (575,000c)
+    expect(erpStore.getLedgerBalance('CASH_CLEARING')).toBe(275000);
+    expect(erpStore.getLedgerBalance('ACCOUNTS_RECEIVABLE')).toBe(575000);
+    expect(erpStore.getLedgerBalance('DISPUTED_ALLOWANCE')).toBe(0);
+
+    const totalOpenInvoices = erpStore.getAllInvoices().reduce((sum, inv) => sum + inv.balanceCents, 0);
+    expect(totalOpenInvoices).toBe(erpStore.getLedgerBalance('ACCOUNTS_RECEIVABLE'));
+
+    // Stage 2: Edge-case guard - Over-allocation against invoice remainder must be rejected
+    const overAllocSettlement: PaymentSettlement = {
+      paymentId: 'pay_overflow_err',
+      customerId: 'cust_dallas_bistro_44',
+      amountCents: 80000, // Attempting $800 on a $750 remaining balance
+      settlementRail: 'ACH',
+      paymentReference: 'ACH-TRACE-OVERFLOW',
+      idempotencyKey: 'idemp_overflow_err',
+      claims: [
+        { invoiceNumber: 'INV-2026-002', amountAllocatedCents: 80000 }
+      ]
+    };
+
+    await expect(engine.reconcileSettlement(overAllocSettlement)).rejects.toThrow(
+      /Reconciliation failed: Claim for INV-2026-002 \(80000c\) exceeds open balance \(75000c\)/
+    );
+
+    // Ensure ERP store state was uncorrupted by failed pre-flight
+    expect(erpStore.getInvoice('INV-2026-002')!.balanceCents).toBe(75000);
+    expect(erpStore.getLedgerBalance('ACCOUNTS_RECEIVABLE')).toBe(575000);
+
+    // Stage 3: Subsequent settlement clearing the remaining balance of INV-002 and partially funding INV-003
+    const followUpSettlement: PaymentSettlement = {
+      paymentId: 'pay_partial_split_002',
+      customerId: 'cust_dallas_bistro_44',
+      amountCents: 175000, // $1,750.00
+      settlementRail: 'RTP_FEDNOW',
+      paymentReference: 'FEDNOW-TRACE-PARTIAL-02',
+      idempotencyKey: 'idemp_partial_split_002',
+      claims: [
+        { invoiceNumber: 'INV-2026-002', amountAllocatedCents: 75000 },  // Exact remainder payoff ($750.00)
+        { invoiceNumber: 'INV-2026-003', amountAllocatedCents: 100000 } // Partial allocation on INV-003 ($1,000.00)
+      ]
+    };
+
+    const result2 = await engine.reconcileSettlement(followUpSettlement);
+
+    expect(result2.status).toBe('PROCESSED_FULL');
+    expect(result2.totalSettledCents).toBe(175000);
+
+    // INV-002 should now transition from PARTIALLY_PAID to PAID with 0 balance
+    const inv2Updated = erpStore.getInvoice('INV-2026-002')!;
+    expect(inv2Updated.balanceCents).toBe(0);
+    expect(inv2Updated.status).toBe('PAID');
+
+    // INV-003 should transition from OPEN to PARTIALLY_PAID with $4,000 balance
+    const inv3Updated = erpStore.getInvoice('INV-2026-003')!;
+    expect(inv3Updated.balanceCents).toBe(400000);
+    expect(inv3Updated.status).toBe('PARTIALLY_PAID');
+
+    // Verify Cumulative Ledger Integrity
+    // Cash clearing: 275,000 + 175,000 = 450,000 ($4,500.00)
+    // AR balance: 575,000 - 175,000 = 400,000 ($4,000.00)
+    expect(erpStore.getLedgerBalance('CASH_CLEARING')).toBe(450000);
+    expect(erpStore.getLedgerBalance('ACCOUNTS_RECEIVABLE')).toBe(400000);
+
+    const finalOpenInvoices = erpStore.getAllInvoices().reduce((sum, inv) => sum + inv.balanceCents, 0);
+    expect(finalOpenInvoices).toBe(erpStore.getLedgerBalance('ACCOUNTS_RECEIVABLE'));
+
+    // Check all journal entries balance: debits == credits
+    const journalEntries = erpStore.getJournalEntries();
+    expect(journalEntries).toHaveLength(2);
+    for (const entry of journalEntries) {
+      const debits = entry.lines.reduce((s, l) => s + l.debitCents, 0);
+      const credits = entry.lines.reduce((s, l) => s + l.creditCents, 0);
+      expect(debits).toBe(credits);
+    }
+  });
 });
+

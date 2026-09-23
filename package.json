@@ -1,17 +1,17 @@
 {
   "name": "freely-reconciliation-engine",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "B2B wholesale food distribution reconciliation & double-entry ledger engine",
+  "main": "dist/src/server.js",
+  "scripts": {
     "test": "jest --runInBand",
     "build": "tsc",
-    "benchmark": "node dist/src/benchmark.js",
-    "dashboard": "node dist/src/server.js"
+    "benchmark": "tsc && node dist/src/benchmark.js",
+    "dashboard": "tsc && node dist/src/server.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["fintech", "reconciliation", "double-entry", "saga", "idempotency"],
+  "author": "Jayson Quindao",
   "license": "ISC",
-  "type": "commonjs",
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^22.20.2",

@@ -68,3 +68,4 @@ npm test
 * `Strict Idempotency`: Proves duplicate payment submissions return cached states without altering ledger balances.
 * `Level 3 Interchange Payload`: Verifies line-item extraction for Visa/Mastercard interchange minimization.
 * `Amount Mismatch Rejection`: Ensures inconsistent remittance advice is rejected before touching the ledger.
+* `Partial Payment & Remainder Allocation`: Verifies multi-invoice partial allocations, remaining balance tracking (PARTIALLY_PAID), overflow protection, and multi-stage remainder settlement.
