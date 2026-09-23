@@ -1,8 +1,13 @@
 {
   "name": "freely-reconciliation-engine",
   "version": "1.0.0",
+<<<<<<< HEAD
   "description": "B2B wholesale food distribution reconciliation & double-entry ledger engine",
   "main": "dist/src/server.js",
+=======
+  "description": "",
+  "main": "index.js",
+>>>>>>> 144903f6cb82d933b7659e59e5ba41c16fd1812f
   "scripts": {
     "test": "jest --runInBand",
     "build": "tsc",
