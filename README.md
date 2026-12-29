@@ -107,11 +107,13 @@ npm test
 * `Strict Idempotency`: Proves duplicate payment submissions return cached states without altering ledger balances.
 * `Level 3 Interchange Payload`: Verifies line-item extraction for Visa/Mastercard interchange minimization.
 * `Amount Mismatch Rejection`: Ensures inconsistent remittance advice is rejected before touching the ledger.
-<<<<<<< HEAD
 * `Partial Payment & Remainder Allocation`: Verifies multi-invoice partial allocations, remaining balance tracking (PARTIALLY_PAID), overflow protection, and multi-stage remainder settlement.
-=======
 
 ---
 
-Built by [Jayson Quindao](https://github.com/djjrip) — Founder & Full-Stack Engineer @ GG Loop. Open to engineering roles: [LinkedIn](https://linkedin.com/in/jaysonquindao) · jquindao1@icloud.com
->>>>>>> 144903f6cb82d933b7659e59e5ba41c16fd1812f
+## Need a Payment Reconciliation or Stripe Webhook Audit?
+
+- **[$150 Reconciliation Trial](https://djjrip.github.io/payment-ops.html)** — Exception report & verification matrix from sanitized exports (no prod credentials or PII).
+- **[$499 Webhook & Settlement Audit](https://djjrip.github.io/audit.html)** — Test-backed review and isolated remediation patch.
+
+Built by [Jayson Quindao](https://github.com/djjrip) — Founder & Full-Stack Engineer @ GG LOOP LLC. [LinkedIn](https://linkedin.com/in/jaysonquindao) · jquindao1@icloud.com
